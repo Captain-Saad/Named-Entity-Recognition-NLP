@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NER Tagger - Named Entity Recognition</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Crimson+Pro:wght@300;400;600&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --bg-dark: #0a0e27;
+            --bg-card: #151b3d;
+            --bg-input: #1a2347;
+            --accent-cyan: #00fff5;
+            --accent-pink: #ff006e;
+            --accent-yellow: #ffbe0b;
+            --text-primary: #ffffff;
+            --text-secondary: #8892b0;
+            --border: #2a3759;
+            --shadow: rgba(0, 255, 245, 0.1);
+            
+            /* Entity colors */
+            --entity-per: #ff006e;
+            --entity-org: #00fff5;
+            --entity-loc: #ffbe0b;
+            --entity-misc: #8338ec;
+        }
+        
+        body {
+            font-family: 'Crimson Pro', serif;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            line-height: 1.6;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        /* Animated background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 20% 80%, rgba(0, 255, 245, 0.05) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(255, 0, 110, 0.05) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(255, 190, 11, 0.03) 0%, transparent 50%);
+            animation: pulse 15s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+        
+        /* Grid pattern overlay */
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(0, 255, 245, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 245, 0.02) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: 0;
+        }
+        
+        .container {
+            position: relative;
+            z-index: 1;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 3rem 2rem;
+        }
+        
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 4rem;
+            animation: fadeInDown 0.8s ease-out;
+        }
+        
+        @keyframes fadeInDown {
+            from {
+                opacity: 0;
+                transform: translateY(-30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .header h1 {
+            font-family: 'Space Mono', monospace;
+            font-size: clamp(2.5rem, 5vw, 4rem);
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-pink), var(--accent-yellow));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+            letter-spacing: -0.02em;
+            position: relative;
+            display: inline-block;
+        }
+        
+        .header h1::after {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100px;
+            height: 3px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-pink));
+            border-radius: 2px;
+        }
+        
+        .header p {
+            font-size: 1.2rem;
+            color: var(--text-secondary);
+            margin-top: 1.5rem;
+            font-weight: 300;
+        }
+        
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            margin-top: 2rem;
+            flex-wrap: wrap;
+            animation: fadeIn 1s ease-out 0.3s both;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        .stat-item {
+            font-family: 'Space Mono', monospace;
+            font-size: 0.9rem;
+            padding: 0.75rem 1.5rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+        
+        .stat-item:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent-cyan);
+            box-shadow: 0 5px 20px var(--shadow);
+        }
+        
+        .stat-value {
+            color: var(--accent-cyan);
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+        
+        /* Main Content */
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+            animation: fadeInUp 0.8s ease-out 0.2s both;
+        }
+        
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 2rem;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-pink), var(--accent-yellow));
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .card:hover::before {
+            opacity: 1;
+        }
+        
+        .card-title {
+            font-family: 'Space Mono', monospace;
+            font-size: 1.5rem;
+            margin-bottom: 1.5rem;
+            color: var(--accent-cyan);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .card-title::before {
+            content: '▸';
+            color: var(--accent-pink);
+        }
+        
+        /* Input Area */
+        .input-wrapper {
+            position: relative;
+        }
+        
+        .input-label {
+            font-family: 'Space Mono', monospace;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+            display: block;
+        }
+        
+        textarea {
+            width: 100%;
+            min-height: 200px;
+            padding: 1.5rem;
+            background: var(--bg-input);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-family: 'Crimson Pro', serif;
+            font-size: 1.1rem;
+            line-height: 1.8;
+            resize: vertical;
+            transition: all 0.3s ease;
+        }
+        
+        textarea:focus {
+            outline: none;
+            border-color: var(--accent-cyan);
+            box-shadow: 0 0 0 3px rgba(0, 255, 245, 0.1);
+        }
+        
+        textarea::placeholder {
+            color: var(--text-secondary);
+            opacity: 0.5;
+        }
+        
+        /* Button */
+        .button-group {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1.5rem;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            font-family: 'Space Mono', monospace;
+            padding: 1rem 2.5rem;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            letter-spacing: 0.05em;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-pink));
+            color: var(--bg-dark);
+            box-shadow: 0 5px 20px rgba(0, 255, 245, 0.3);
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(0, 255, 245, 0.5);
+        }
+        
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+        
+        .btn-secondary {
+            background: var(--bg-input);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+        }
+        
+        .btn-secondary:hover {
+            border-color: var(--accent-cyan);
+            color: var(--accent-cyan);
+        }
+        
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+        
+        /* Loading Spinner */
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--bg-dark);
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-left: 0.5rem;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Results Area */
+        .results {
+            display: block;
+            opacity: 0;
+            max-height: 0;
+            overflow: hidden;
+            transition: opacity 0.5s ease, max-height 0.5s ease;
+        }
+        
+        .results.show {
+            opacity: 1;
+            max-height: 10000px;
+            animation: slideIn 0.5s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        
+        .tagged-text {
+            background: var(--bg-input);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            padding: 2rem;
+            line-height: 2.5;
+            font-size: 1.1rem;
+            margin-bottom: 2rem;
+            min-height: 200px;
+        }
+        
+        .token {
+            display: inline-block;
+            margin: 0.25rem;
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            transition: all 0.2s ease;
+            position: relative;
+            cursor: pointer;
+        }
+        
+        .token:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+        
+        .token-text {
+            font-weight: 600;
+        }
+        
+        .token-label {
+            font-family: 'Space Mono', monospace;
+            font-size: 0.7rem;
+            font-weight: 700;
+            margin-left: 0.5rem;
+            opacity: 0.9;
+            letter-spacing: 0.05em;
+        }
+        
+        /* Entity types */
+        .entity-PER {
+            background: rgba(255, 0, 110, 0.2);
+            border: 2px solid var(--entity-per);
+            color: var(--entity-per);
+        }
+        
+        .entity-ORG {
+            background: rgba(0, 255, 245, 0.2);
+            border: 2px solid var(--entity-org);
+            color: var(--entity-org);
+        }
+        
+        .entity-LOC {
+            background: rgba(255, 190, 11, 0.2);
+            border: 2px solid var(--entity-loc);
+            color: var(--entity-loc);
+        }
+        
+        .entity-MISC {
+            background: rgba(131, 56, 236, 0.2);
+            border: 2px solid var(--entity-misc);
+            color: var(--entity-misc);
+        }
+        
+        .entity-O {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-secondary);
+            padding: 0.2rem 0.4rem;
+        }
+        
+        /* Entity Summary */
+        .entity-summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+        
+        .entity-group {
+            background: var(--bg-input);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border-left: 4px solid;
+            transition: all 0.3s ease;
+        }
+        
+        .entity-group:hover {
+            transform: translateX(5px);
+        }
+        
+        .entity-group.per { border-left-color: var(--entity-per); }
+        .entity-group.org { border-left-color: var(--entity-org); }
+        .entity-group.loc { border-left-color: var(--entity-loc); }
+        .entity-group.misc { border-left-color: var(--entity-misc); }
+        
+        .entity-group-title {
+            font-family: 'Space Mono', monospace;
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .entity-group-title .badge {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            font-size: 0.8rem;
+        }
+        
+        .entity-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+        
+        .entity-item {
+            background: var(--bg-dark);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            transition: all 0.2s ease;
+            border: 1px solid var(--border);
+        }
+        
+        .entity-item:hover {
+            transform: scale(1.05);
+        }
+        
+        /* Legend */
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-top: 2rem;
+            padding: 1.5rem;
+            background: var(--bg-input);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.9rem;
+        }
+        
+        .legend-color {
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            border: 2px solid;
+        }
+        
+        .legend-color.per {
+            background: rgba(255, 0, 110, 0.2);
+            border-color: var(--entity-per);
+        }
+        
+        .legend-color.org {
+            background: rgba(0, 255, 245, 0.2);
+            border-color: var(--entity-org);
+        }
+        
+        .legend-color.loc {
+            background: rgba(255, 190, 11, 0.2);
+            border-color: var(--entity-loc);
+        }
+        
+        .legend-color.misc {
+            background: rgba(131, 56, 236, 0.2);
+            border-color: var(--entity-misc);
+        }
+        
+        /* Error Message */
+        .error-message {
+            background: rgba(255, 0, 110, 0.1);
+            border: 2px solid var(--entity-per);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-top: 1rem;
+            display: none;
+        }
+        
+        .error-message.show {
+            display: block;
+            animation: shake 0.5s ease;
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        
+        .error-title {
+            font-family: 'Space Mono', monospace;
+            font-weight: 700;
+            color: var(--entity-per);
+            margin-bottom: 0.5rem;
+        }
+        
+        /* Examples */
+        .examples {
+            margin-top: 2rem;
+        }
+        
+        .example-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+        
+        .example-btn {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            padding: 0.75rem 1.25rem;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: 'Crimson Pro', serif;
+            font-size: 0.95rem;
+        }
+        
+        .example-btn:hover {
+            border-color: var(--accent-cyan);
+            color: var(--accent-cyan);
+            transform: translateY(-2px);
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 2rem 1rem;
+            }
+            
+            .header h1 {
+                font-size: 2rem;
+            }
+            
+            .stats {
+                gap: 1rem;
+            }
+            
+            .stat-item {
+                font-size: 0.8rem;
+                padding: 0.5rem 1rem;
+            }
+            
+            .card {
+                padding: 1.5rem;
+            }
+            
+            .entity-summary {
+                grid-template-columns: 1fr;
+            }
+            
+            .button-group {
+                flex-direction: column;
+            }
+            
+            .btn {
+                width: 100%;
+            }
+        }
+        
+        /* Scroll animations */
+        @media (prefers-reduced-motion: no-preference) {
+            .card {
+                opacity: 0;
+                animation: fadeInUp 0.6s ease-out forwards;
+            }
+            
+            .card:nth-child(2) {
+                animation-delay: 0.1s;
+            }
+            
+            .card:nth-child(3) {
+                animation-delay: 0.2s;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <h1>NER TAGGER</h1>
+            <p>Named Entity Recognition with Conditional Random Fields</p>
+            
+            <div class="stats">
+                <div class="stat-item">
+                    <span class="stat-value">82.98%</span> F1-Score
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">14,041</span> Training Sentences
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">CoNLL-2003</span> Dataset
+                </div>
+            </div>
+        </header>
+        
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Input Card -->
+            <div class="card">
+                <h2 class="card-title">Input Text</h2>
+                
+                <div class="input-wrapper">
+                    <label class="input-label">Enter text to analyze:</label>
+                    <textarea 
+                        id="inputText" 
+                        placeholder="Type or paste text here... For example: 'Apple Inc. CEO Tim Cook announced new products in Cupertino, California.'"
+                    ></textarea>
+                </div>
+                
+                <div class="button-group">
+                    <button class="btn btn-primary" id="analyzeBtn">
+                        <span id="btnText">Analyze Text</span>
+                    </button>
+                    <button class="btn btn-secondary" id="clearBtn">Clear</button>
+                </div>
+                
+                <div class="examples">
+                    <label class="input-label">Try an example:</label>
+                    <div class="example-buttons">
+                        <button class="example-btn" data-example="Apple Inc. CEO Tim Cook announced new products in Cupertino, California.">Tech News</button>
+                        <button class="example-btn" data-example="President Biden met with European leaders in Paris to discuss climate change.">Politics</button>
+                        <button class="example-btn" data-example="Arsenal defeated Manchester United 3-1 in the Premier League at Emirates Stadium.">Sports</button>
+                        <button class="example-btn" data-example="Microsoft CEO Satya Nadella and Tesla founder Elon Musk spoke at Stanford University.">Business</button>
+                    </div>
+                </div>
+                
+                <div class="error-message" id="errorMessage">
+                    <div class="error-title">⚠ Error</div>
+                    <div id="errorText"></div>
+                </div>
+            </div>
+            
+            <!-- Results Card -->
+            <div class="card results" id="resultsCard">
+                <h2 class="card-title">Tagged Results</h2>
+                
+                <div class="tagged-text" id="taggedText"></div>
+                
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color per"></div>
+                        <span>PER - Person</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color org"></div>
+                        <span>ORG - Organization</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color loc"></div>
+                        <span>LOC - Location</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color misc"></div>
+                        <span>MISC - Miscellaneous</span>
+                    </div>
+                </div>
+                
+                <div class="entity-summary" id="entitySummary"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Configuration
+        const API_URL = 'http://localhost:5000/predict';  // Backend API endpoint
+        
+        // DOM Elements
+        const inputText = document.getElementById('inputText');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const btnText = document.getElementById('btnText');
+        const resultsCard = document.getElementById('resultsCard');
+        const taggedText = document.getElementById('taggedText');
+        const entitySummary = document.getElementById('entitySummary');
+        const errorMessage = document.getElementById('errorMessage');
+        const errorText = document.getElementById('errorText');
+        const exampleButtons = document.querySelectorAll('.example-btn');
+        
+        // Event Listeners
+        analyzeBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            analyzeText();
+        });
+        
+        clearBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            clearAll();
+        });
+        
+        exampleButtons.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                inputText.value = e.target.dataset.example;
+                analyzeText();
+            });
+        });
+        
+        // Analyze text function
+        async function analyzeText(e) {
+            if (e) e.preventDefault();
+            const text = inputText.value.trim();
+            
+            if (!text) {
+                showError('Please enter some text to analyze.');
+                return;
+            }
+            
+            // Show loading state
+            analyzeBtn.disabled = true;
+            btnText.innerHTML = 'Analyzing<span class="spinner"></span>';
+            hideError();
+            
+            console.log('Starting analysis for text:', text.substring(0, 50) + '...');
+            
+            try {
+                // Call backend API
+                console.log('Calling API:', API_URL);
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ text: text })
+                });
+                
+                console.log('Response status:', response.status);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                console.log('Received data:', data);
+                
+                // Display results
+                displayResults(data);
+                
+                // Smooth scroll to results
+                setTimeout(() => {
+                    resultsCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }, 100);
+                
+            } catch (error) {
+                console.error('Error:', error);
+                resultsCard.classList.remove('show');
+                showError('Failed to analyze text. Make sure the backend server is running on http://localhost:5000');
+            } finally {
+                // Reset button state
+                analyzeBtn.disabled = false;
+                btnText.textContent = 'Analyze Text';
+            }
+        }
+        
+        // Display results function
+        function displayResults(data) {
+            console.log('Displaying results:', data);
+            
+            // Clear previous results
+            taggedText.innerHTML = '';
+            entitySummary.innerHTML = '';
+            
+            // Display tagged tokens
+            data.tokens.forEach((token, index) => {
+                const label = data.labels[index];
+                const entityType = label.split('-')[1] || 'O';
+                const isBeginning = label.startsWith('B-');
+                
+                const tokenSpan = document.createElement('span');
+                tokenSpan.className = `token entity-${entityType}`;
+                
+                const textSpan = document.createElement('span');
+                textSpan.className = 'token-text';
+                textSpan.textContent = token;
+                tokenSpan.appendChild(textSpan);
+                
+                if (entityType !== 'O') {
+                    const labelSpan = document.createElement('span');
+                    labelSpan.className = 'token-label';
+                    labelSpan.textContent = entityType;
+                    tokenSpan.appendChild(labelSpan);
+                }
+                
+                taggedText.appendChild(tokenSpan);
+            });
+            
+            console.log('Tokens added to DOM');
+            
+            // Display entity summary
+            if (data.entities) {
+                const entityGroups = {
+                    'PER': { title: 'People', class: 'per', items: [] },
+                    'ORG': { title: 'Organizations', class: 'org', items: [] },
+                    'LOC': { title: 'Locations', class: 'loc', items: [] },
+                    'MISC': { title: 'Miscellaneous', class: 'misc', items: [] }
+                };
+                
+                // Group entities
+                Object.keys(data.entities).forEach(type => {
+                    if (entityGroups[type]) {
+                        entityGroups[type].items = data.entities[type];
+                    }
+                });
+                
+                // Create entity group cards
+                Object.keys(entityGroups).forEach(type => {
+                    const group = entityGroups[type];
+                    if (group.items.length > 0) {
+                        const groupDiv = document.createElement('div');
+                        groupDiv.className = `entity-group ${group.class}`;
+                        
+                        groupDiv.innerHTML = `
+                            <div class="entity-group-title">
+                                ${group.title}
+                                <span class="badge">${group.items.length}</span>
+                            </div>
+                            <div class="entity-list">
+                                ${group.items.map(item => `<div class="entity-item">${item}</div>`).join('')}
+                            </div>
+                        `;
+                        
+                        entitySummary.appendChild(groupDiv);
+                    }
+                });
+                
+                // If no entities found
+                if (entitySummary.children.length === 0) {
+                    entitySummary.innerHTML = '<p style="color: var(--text-secondary); text-align: center;">No entities found in the text.</p>';
+                }
+            }
+            
+            console.log('Entity summary added');
+            
+            // Make results visible - ADD CLASS LAST
+            resultsCard.classList.add('show');
+            console.log('Results card class list:', resultsCard.className);
+            console.log('Results should now be visible!');
+        }
+        
+        // Clear all function
+        function clearAll() {
+            inputText.value = '';
+            resultsCard.classList.remove('show');
+            hideError();
+            inputText.focus();
+            console.log('Cleared all - results hidden');
+        }
+        
+        // Show error function
+        function showError(message) {
+            errorText.textContent = message;
+            errorMessage.classList.add('show');
+        }
+        
+        // Hide error function
+        function hideError() {
+            errorMessage.classList.remove('show');
+        }
+        
+        // Enter key to submit
+        inputText.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && e.ctrlKey) {
+                e.preventDefault();
+                analyzeText();
+            }
+        });
+    </script>
+</body>
+</html>

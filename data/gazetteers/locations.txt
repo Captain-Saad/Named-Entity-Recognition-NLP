@@ -1,0 +1,24 @@
+california
+new york
+texas
+florida
+washington
+london
+paris
+tokyo
+beijing
+delhi
+mumbai
+sydney
+toronto
+berlin
+moscow
+cupertino
+redmond
+mountain view
+palo alto
+san francisco
+los angeles
+chicago
+boston
+seattle
